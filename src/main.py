@@ -1,36 +1,30 @@
 import os
-from typing import Dict, List
-from pathlib import Path
-from transformers import CodeAnalysisModel
-from git import Repo
+import subprocess
+import json
+import numpy as np
+import openai
 
-class GitQualityAI:
-    def __init__(self, repo_path: str):
-        self.repo = Repo(repo_path)
-        self.model = CodeAnalysisModel.from_pretrained('gitquality/code-analyzer-v1')
-        self.config = self._load_config()
-    
-    def analyze_diff(self, commit_sha: str) -> Dict[str, List[str]]:
-        """Analyze code changes in a specific commit"""
-        diff = self.repo.commit(commit_sha).diff()
-        results = {}
-        
-        for change in diff:
-            analysis = self.model.analyze_change(
-                before=change.a_blob.data_stream.read().decode('utf-8'),
-                after=change.b_blob.data_stream.read().decode('utf-8')
-            )
-            results[change.b_path] = analysis
-        
-        return results
-    
-    def _load_config(self) -> Dict:
-        config_path = Path('.gitquality.yml')
-        if not config_path.exists():
-            return self._create_default_config()
-        return yaml.safe_load(config_path.read_text())
+openai.api_key = os.environ['OPENAI_API_KEY']
 
-if __name__ == '__main__':
-    analyzer = GitQualityAI('.')
-    results = analyzer.analyze_diff('HEAD')
-    print(results)
+def analyze_code_quality(code_dir):
+    """Analyze the code quality of a directory of Python files using OpenAI's GPT-3 model."""
+    quality_scores = []
+    for root, dirs, files in os.walk(code_dir):
+        for file in files:
+            if file.endswith('.py'):
+                file_path = os.path.join(root, file)
+                with open(file_path, 'r') as f:
+                    code = f.read()
+                quality_score = get_code_quality_score(code)
+                quality_scores.append((file_path, quality_score))
+    return quality_scores
+
+def get_code_quality_score(code):
+    """Use OpenAI's GPT-3 model to generate a code quality score."""
+    prompt = f"Please provide a code quality score from 1 to 10 for the following Python code:\
+\
+{code}\
+\
+Code Quality Score:"
+    response = openai.Completion.create(
+        engine="text-davinci-002\
